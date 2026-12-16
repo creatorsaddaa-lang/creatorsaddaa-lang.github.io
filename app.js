@@ -114,13 +114,23 @@ async function openDiary(u) {
 function redraw() { const a = document.activeElement; if (!a || !/INPUT|TEXTAREA|SELECT/.test(a.tagName)) render(); }
 
 // ── screens ──
-const TABS = [["home", "This month"], ["diary", "History"], ["add", "Add"], ["voice", "Voice"], ["insights", "Insights"], ["tips", "Advice"], ["checkin", "Weekly check-in"], ["more", "More"]];
+const svg = (d) => { const n = document.createElementNS("http://www.w3.org/2000/svg", "svg"); n.setAttribute("viewBox", "0 0 24 24"); n.setAttribute("fill", "none"); n.setAttribute("stroke", "currentColor"); n.setAttribute("stroke-width", "1.9"); n.setAttribute("stroke-linecap", "round"); n.setAttribute("stroke-linejoin", "round"); n.innerHTML = d; return n; };
+const ICON = { home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>', diary: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>', voice: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>', insights: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>', more: '<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>' };
+const TABS = [["home", "Home"], ["diary", "History"], ["voice", "Voice"], ["insights", "Insights"], ["more", "More"]];
+const TITLES = { home: "This month", diary: "History", voice: "Voice entry", insights: "Insights", more: "More", tips: "Advice", checkin: "Weekly check-in", add: "Add entry", settings: "Account & backup" };
+let back = "home";
+document.getElementById("back").addEventListener("click", () => go(back));
+function go(t) { if (!TABS.some(([id]) => id === t)) back = TABS.some(([id]) => id === tab) ? tab : back; tab = t; render(); scrollTo(0, 0); }
 function render() {
   if (!user || !loaded) return;
   nav.hidden = false;
-  nav.replaceChildren(...TABS.map(([id, l]) => el("button", { class: id === tab ? "on" : "", onclick: () => { tab = id; render(); scrollTo(0, 0); } }, l)));
-  if (!document.querySelector(".fab")) document.body.append(el("button", { class: "fab", "aria-label": "Add entry", onclick: () => { tab = "add"; render(); scrollTo(0, 0); } }, "+"));
-  view.replaceChildren({ home, diary: historyTab, insights, more, add, voice, tips, checkin }[tab]());
+  const main = TABS.some(([id]) => id === tab);
+  document.getElementById("ttl").textContent = TITLES[tab];
+  document.getElementById("back").hidden = main;
+  nav.replaceChildren(...TABS.map(([id, l]) => el("button", { class: id === tab || (!main && id === back) ? "on" : "", onclick: () => go(id) }, svg(ICON[id]), l)));
+  if (!document.querySelector(".fab")) document.body.append(el("button", { class: "fab", "aria-label": "Add entry", onclick: () => go("add") }, "+"));
+  document.querySelector(".fab").hidden = tab === "add" || tab === "checkin" || tab === "settings";
+  view.replaceChildren(el("div", { class: "screen" }, { home, diary: historyTab, insights, more, add, voice, tips, checkin, settings }[tab]()));
 }
 
 function markPaid(e) {
@@ -252,6 +262,11 @@ function importBackup(text) {
 }
 
 function more() {
+  const item = (t, l) => el("button", { onclick: () => go(t) }, l);
+  return el("div", {}, el("div", { class: "list" }, item("add", "Add entry"), item("tips", "Advice: what to do now"), item("checkin", "Weekly check-in")),
+    el("div", { class: "list" }, item("settings", "Account, sharing & backup")));
+}
+function settings() {
   const box = el("textarea", { rows: 4, placeholder: "Paste the backup here" });
   const backup = () => JSON.stringify({ entries: data.entries, checkins: data.checkins });
   return el("div", {},

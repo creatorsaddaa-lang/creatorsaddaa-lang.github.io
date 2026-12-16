@@ -1,0 +1,12 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function me() { return request.auth != null && request.auth.token.email_verified == true; }
+    function inDiary(d) { return me() && request.auth.token.email.lower() in get(/databases/$(database)/documents/diaries/$(d)).data.members; }
+    match /diaries/{d} {
+      allow read, update: if me() && request.auth.token.email.lower() in resource.data.members;
+      allow create: if me() && d == request.auth.uid && request.resource.data.members == [request.auth.token.email.lower()];
+      match /{sub=**} { allow read, write: if inDiary(d); }
+    }
+  }
+}

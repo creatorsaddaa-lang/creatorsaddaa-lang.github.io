@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>My Finance Diary</title>
+<meta name="theme-color" content="#1f6f5c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Finance Diary">
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--ink:#17181c;--mut:#646873;--line:#dfe1e6;--acc:#1f6f5c;--on:#fff;--good:#0b7a53;--warn:#9a5b00;--warnbg:#fff7e6;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#131517;--card:#1b1e21;--ink:#eceef0;--mut:#9aa1aa;--line:#30353b;--acc:#5cc2a6;--on:#08221b;--good:#5fd39b;--warn:#f0b954;--warnbg:#2a2316;color-scheme:dark}}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;font:16px/1.5 -apple-system,system-ui,sans-serif;background:var(--bg);color:var(--ink);overflow-x:clip}
+main{max-width:860px;margin:0 auto;padding:calc(12px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) calc(100px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left))}
+header{display:flex;justify-content:space-between;align-items:center;gap:8px}
+h1{margin:4px 0;font-size:24px}h2{font-size:16px;margin:0 0 8px}
+.muted{color:var(--mut);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin:12px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.grid .card{margin:0}
+.big{font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
+#net{font-size:12px;padding:3px 9px;border-radius:20px;background:var(--warnbg);color:var(--warn)}#net.ok{background:transparent;color:var(--good)}
+nav{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--line);margin-top:12px}
+nav button{flex:none;background:none;border:0;border-bottom:2px solid transparent;border-radius:0;padding:9px 8px}
+nav button.on{border-bottom-color:var(--acc);font-weight:600}
+button,input,select,textarea{font:inherit;font-size:16px;padding:9px 11px;border-radius:9px;border:1px solid var(--line);background:var(--card);color:inherit;max-width:100%}
+button{cursor:pointer;min-height:44px}button.main{background:var(--acc);color:var(--on);border-color:var(--acc)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+label{display:block;font-size:13px;color:var(--mut);margin:10px 0 3px}
+input:not([type=checkbox]),select,textarea{width:100%}
+.row{display:flex;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}
+.row>div:first-child{flex:1;overflow-wrap:anywhere}
+.amt{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}.in{color:var(--good)}
+.warn{color:var(--warn);font-size:13px}
+.bar{height:6px;border-radius:3px;background:var(--acc)}
+.duo{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:8px;align-items:center;margin-top:4px}.track{background:var(--line);border-radius:4px;height:10px}.track .bar{height:10px;border-radius:4px}.ib{background:#1f9d6b}.ob{background:#d9534f}.neg{color:#d9534f}.fl{padding:8px 0;border-top:1px solid var(--line)}
+.line{display:flex;justify-content:space-between;gap:8px;margin-top:8px;flex-wrap:wrap}
+ul{margin:0;padding-left:18px}li{margin:4px 0}
+.fab{position:fixed;right:calc(16px + env(safe-area-inset-right));bottom:calc(20px + env(safe-area-inset-bottom));width:58px;height:58px;border-radius:50%;font-size:30px;line-height:1;padding:0;background:var(--acc);color:var(--on);border:0;box-shadow:0 4px 14px rgba(0,0,0,.25);z-index:6}
+.msg{position:fixed;bottom:calc(90px + env(safe-area-inset-bottom));left:16px;right:16px;margin:auto;width:fit-content;background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:10px;z-index:9}
+.center{text-align:center;padding:40px 16px}
+</style>
+</head>
+<body>
+<main>
+  <header><h1>My Finance Diary</h1><span id="net">Starting…</span></header>
+  <div class="muted">Private to you. Sign in with Google. Works on phone, also offline.</div>
+  <nav id="nav" hidden></nav>
+  <div id="view"><div class="card">Loading…</div></div>
+</main>
+<script type="module" src="app.js"></script>
+<script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});</script>
+</body>
+</html>

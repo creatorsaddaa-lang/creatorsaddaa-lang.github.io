@@ -11,8 +11,13 @@ jobs:
       - name: Copy Firebase sign-in helper to this site
         run: |
           P=$(grep -o 'projectId: *"[^"]*"' config.js | sed 's/.*"\(.*\)"/\1/')
-          mkdir -p site/__/auth && cp -r index.html app.js config.js sw.js manifest.webmanifest icon-*.png site/
-          if [ -n "$P" ]; then for f in handler handler.js experiments.js iframe iframe.js; do curl -fsSL "https://$P.firebaseapp.com/__/auth/$f" -o "site/__/auth/$f"; done; fi
+          mkdir -p site/__/auth tmp && cp -r index.html app.js config.js sw.js manifest.webmanifest icon-*.png site/
+          if [ -n "$P" ]; then
+            for f in handler handler.js experiments.js iframe iframe.js; do curl -fsSL "https://$P.firebaseapp.com/__/auth/$f" -o "tmp/$f"; done
+            cp tmp/*.js site/__/auth/
+            # GitHub Pages serves extensionless files as downloads, so serve the HTML pages as folder/index.html
+            for d in handler iframe; do mkdir -p "site/__/auth/$d" && cp "tmp/$d" "site/__/auth/$d/index.html" && cp tmp/*.js "site/__/auth/$d/"; done
+          fi
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with: { path: site }

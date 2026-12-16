@@ -1,0 +1,19 @@
+name: Deploy app
+on: { push: { branches: [main] }, workflow_dispatch: {} }
+permissions: { contents: read, pages: write, id-token: write }
+concurrency: { group: pages, cancel-in-progress: true }
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: { name: github-pages }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Copy Firebase sign-in helper to this site
+        run: |
+          P=$(grep -o 'projectId: *"[^"]*"' config.js | sed 's/.*"\(.*\)"/\1/')
+          mkdir -p site/__/auth && cp -r index.html app.js config.js sw.js manifest.webmanifest icon-*.png site/
+          if [ -n "$P" ]; then for f in handler handler.js experiments.js iframe iframe.js; do curl -fsSL "https://$P.firebaseapp.com/__/auth/$f" -o "site/__/auth/$f"; done; fi
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: site }
+      - uses: actions/deploy-pages@v4

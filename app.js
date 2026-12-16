@@ -114,13 +114,13 @@ async function openDiary(u) {
 function redraw() { const a = document.activeElement; if (!a || !/INPUT|TEXTAREA|SELECT/.test(a.tagName)) render(); }
 
 // ── screens ──
-const TABS = [["home", "This month"], ["diary", "History"], ["add", "Add"], ["insights", "Insights"], ["more", "More"]];
+const TABS = [["home", "This month"], ["diary", "History"], ["add", "Add"], ["voice", "Voice"], ["insights", "Insights"], ["tips", "Advice"], ["checkin", "Weekly check-in"], ["more", "More"]];
 function render() {
   if (!user || !loaded) return;
   nav.hidden = false;
   nav.replaceChildren(...TABS.map(([id, l]) => el("button", { class: id === tab ? "on" : "", onclick: () => { tab = id; render(); scrollTo(0, 0); } }, l)));
   if (!document.querySelector(".fab")) document.body.append(el("button", { class: "fab", "aria-label": "Add entry", onclick: () => { tab = "add"; render(); scrollTo(0, 0); } }, "+"));
-  view.replaceChildren({ home, diary: historyTab, insights, more, add }[tab]());
+  view.replaceChildren({ home, diary: historyTab, insights, more, add, voice, tips, checkin }[tab]());
 }
 
 function markPaid(e) {
@@ -270,4 +270,161 @@ function more() {
       el("button", { onclick: async () => { try { await navigator.clipboard.writeText(backup()); toast("Backup copied"); } catch { toast("Could not copy"); } } }, "Copy backup"), " ",
       el("button", { onclick: () => { const a = el("a", { href: URL.createObjectURL(new Blob([backup()], { type: "application/json" })), download: `finance-diary-${today()}.json` }); a.click(); } }, "Download file")),
     card("Install", el("p", { class: "muted" }, "Android Chrome: ⋮ menu → Install app (or Add to Home screen). iPhone Safari: Share → Add to Home Screen.")));
+}
+
+// ── weekly check-in ──
+const weekOf = (iso) => { const d = new Date(iso + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7)); return d.toISOString().slice(0, 10); };
+function checkin() {
+  const week = weekOf(today()), current = data.checkins[week];
+  const last = current || data.checkins[Object.keys(data.checkins).sort().pop()];
+  const rows = el("div", {});
+  const addSource = (s = { name: "", amount_paise: null }) => {
+    const row = el("div", { class: "row" },
+      el("div", {}, el("input", { class: "src", placeholder: "Source (bank, cash, chitti, gold…)", value: s.name })),
+      el("input", { class: "amtin", style: "width:120px", inputMode: "decimal", placeholder: "₹", value: s.amount_paise ? s.amount_paise / 100 : "" }),
+      el("button", { type: "button", onclick: () => row.remove() }, "✕"));
+    rows.append(row);
+  };
+  (last?.sources?.length ? last.sources : ["Cash", "Bank account", "UPI wallet"].map((name) => ({ name }))).forEach(addSource);
+  const box = (v) => el("textarea", { rows: 2, value: v || "" });
+  const income = box(current?.income), missed = box(current?.missed), plan = box(current?.plan);
+  const saved = el("input", { inputMode: "decimal", value: current?.saved_paise ? current.saved_paise / 100 : "" });
+  const past = Object.keys(data.checkins).sort().reverse();
+  return el("div", {},
+    el("form", { class: "card", onsubmit: (ev) => {
+      ev.preventDefault();
+      const v = { sources: [...rows.children].map((r) => ({ name: r.querySelector(".src").value.trim(), amount_paise: paise(r.querySelector(".amtin").value) || null })).filter((s) => s.name),
+        income: income.value, missed: missed.value, saved_paise: paise(saved.value) || null, plan: plan.value };
+      data.checkins[week] = v;
+      F.setDoc(F.doc(db, "diaries", diary, "checkins", week), clean(v)).catch(() => toast("Could not save check-in."));
+      toast("Check-in saved"); tab = "home"; render();
+    } },
+      el("h2", {}, "Week of " + day(week)),
+      el("label", {}, "What money do you have now, and where? Include money you have lent."), rows,
+      el("button", { type: "button", onclick: () => addSource() }, "Add a source"),
+      field("What came in this week, and from whom?", income),
+      field("Any spending you have not recorded yet?", missed),
+      field("How much did you put aside this week? (₹)", saved),
+      field("Any big payment or plan coming up?", plan),
+      el("div", { style: "margin-top:12px" }, el("button", { class: "main" }, "Save check-in"))),
+    past.length ? card("Past check-ins", past.map((w) => el("div", { class: "row" }, el("div", {}, "Week of " + day(w)),
+      el("span", { class: "muted" }, `Have ${inr(sum((data.checkins[w].sources || []).map((s) => ({ amount_paise: s.amount_paise || 0 }))))} · saved ${inr(data.checkins[w].saved_paise || 0)}`)))) : null);
+}
+
+// ── spoken entries (Telugu, English or mixed) ──
+const NUM = {};
+const words = (v, list) => list.split(" ").forEach((w) => (NUM[w] = v));
+[[1,"ఒకటి okati one"],[2,"రెండు rendu two"],[3,"మూడు moodu mudu three"],[4,"నాలుగు nalugu four"],[5,"ఐదు అయిదు aidu ayidu five"],[6,"ఆరు aaru six"],[7,"ఏడు edu seven"],[8,"ఎనిమిది enimidi eight"],[9,"తొమ్మిది tommidi nine"],[10,"పది padi ten"],[11,"పదకొండు padakondu eleven"],[12,"పన్నెండు pannendu twelve"],[13,"పదమూడు padamudu thirteen"],[14,"పద్నాలుగు padnalugu fourteen"],[15,"పదిహేను padihenu fifteen"],[16,"పదహారు padaharu sixteen"],[17,"పదిహేడు padihedu seventeen"],[18,"పద్దెనిమిది paddenimidi eighteen"],[19,"పంతొమ్మిది pantommidi nineteen"],[20,"ఇరవై iravai twenty"],[30,"ముప్పై muppai thirty"],[40,"నలభై nalabhai forty"],[50,"యాభై yabhai fifty"],[60,"అరవై aravai sixty"],[70,"డెబ్బై debbai seventy"],[80,"ఎనభై enabhai eighty"],[90,"తొంభై tombhai ninety"]].forEach(([v, l]) => words(v, l));
+const MULT = {};
+[[100,"వంద వందలు వందల వందలకి నూరు నూట vanda vandalu vandala nooru hundred"],[1000,"వెయ్యి వేలు వేల వేయి veyyi velu vela thousand"],[100000,"లక్ష లక్షలు లక్షల laksha lakshalu lakh lakhs"]].forEach(([v, l]) => l.split(" ").forEach((w) => (MULT[w] = v)));
+["రెండొందలు","మూడొందలు","నాలుగొందలు","ఐదొందలు","ఆరొందలు","ఏడొందలు"].forEach((w, i) => (NUM[w] = (i + 2) * 100));
+const QUANTITY = /^(kg|kgs|కేజీ|కేజీలు|కిలో|కిలోలు|litre|litres|liter|లీటర్|లీటర్లు|km|కిలోమీటర్లు|మంది|members|టికెట్లు|tickets)$/;
+const UNCLEAR_DATE = /(january|february|march|april|june|july|august|september|october|november|december|జనవరి|ఫిబ్రవరి|మార్చి|ఏప్రిల్|జూన్|జూలై|ఆగస్టు|సెప్టెంబర్|అక్టోబర్|నవంబర్|డిసెంబర్|తారీఖు|tariku|tarikhu|last week|last month|పోయిన వారం|పోయిన నెల|monday|tuesday|wednesday|thursday|friday|saturday|sunday|సోమవారం|మంగళవారం|బుధవారం|గురువారం|శుక్రవారం|శనివారం|ఆదివారం|\d+\s*(st|nd|rd|th)\b)/i;
+const KEYWORDS = [["petrol","petrol పెట్రోల్ diesel డీజిల్ fuel"],["grocer","grocery groceries కిరాణా kirana కూరగాయలు vegetables పాలు milk బియ్యం rice సామాన్లు"],["din","lunch dinner breakfast tiffin టిఫిన్ భోజనం biryani బిర్యానీ tea టీ coffee కాఫీ swiggy zomato food hotel హోటల్"],["travel","auto ఆటో bus బస్ cab uber ola train ట్రైన్ metro ticket టికెట్"],["shop","shopping షాపింగ్ dress బట్టలు clothes amazon flipkart"],["entertain","movie సినిమా netflix"],["rent","rent అద్దె రెంట్"],["salary","salary జీతం jeetham"],["bill","bill బిల్ recharge రీచార్జ్ current కరెంట్ wifi"],["health","medicine మందులు doctor డాక్టర్ hospital"]];
+function amountsIn(text) {
+  const tokens = text.toLowerCase().split(/[\s!?:;()₹/\-–]+/).filter(Boolean);
+  const found = [];
+  let total = 0, cur = 0, open = false, last = "";
+  const close = (next) => { if (open && !QUANTITY.test(next || "")) found.push(total + cur); total = cur = 0; open = false; last = ""; };
+  for (let t of tokens) {
+    t = t.replace(/\.+$/, "");
+    const digits = /^(?:rs\.?)?(\d[\d,]*(?:\.\d+)?)(k)?(.*)$/.exec(t);
+    const value = digits ? Number(digits[1].replace(/,/g, "")) * (digits[2] && !digits[3] ? 1000 : 1) : NUM[t];
+    if (digits && /^(st|nd|rd|th|kg|km|l)$/.test(digits[3])) { close(); continue; }
+    if (MULT[t]) {
+      if (MULT[t] >= 1000) { total += (cur || 1) * MULT[t]; cur = 0; } else cur = (cur || 1) * 100;
+      open = true; last = "mult";
+    } else if (value !== undefined) {
+      const joins = open && (last === "mult" || (last === "tens" && value < 10));
+      if (open && !joins) close(t);
+      cur += value; open = true; last = value >= 20 && value < 100 && value % 10 === 0 ? "tens" : "num";
+    } else close(t);
+  }
+  close();
+  return found;
+}
+function categoryFor(phrase, history) {
+  const low = phrase.toLowerCase(), has = (w) => w.length > 2 && low.includes(w.toLowerCase());
+  const cats = [...new Set(history.map((e) => e.category))];
+  const said = cats.find(has);
+  if (said) return said;
+  const same = [...history].reverse().find((e) => e.name && has(e.name));
+  if (same) return same.category;
+  const tokens = new Set(low.split(/[\s,.!?]+/));
+  const hit = KEYWORDS.find(([, list]) => list.split(" ").some((w) => tokens.has(w)));
+  if (!hit) return "Other";
+  return cats.find((c) => c.toLowerCase().includes(hit[0])) || hit[0].replace("grocer", "groceries").replace("din", "dining").replace("shop", "shopping").replace("entertain", "entertainment").replace(/^./, (c) => c.toUpperCase());
+}
+function parseSpoken(text, now, history) {
+  const back = (n) => new Date(Date.parse(now + "T00:00:00Z") - n * 86400000).toISOString().slice(0, 10);
+  let date = now;
+  return text.split(/\n|;|\.(?!\d)|,(?!\d{2,3}(?!\d))|\s+(?:and|then|mariyu|inka|మరియు|ఇంకా|అలాగే|తర్వాత)\s+/i).map((p) => p.trim()).filter(Boolean).map((phrase) => {
+    if (/(మొన్న|monna|day before yesterday)/i.test(phrase)) date = back(2);
+    else if (/(నిన్న|ninna|yesterday)/i.test(phrase)) date = back(1);
+    else if (/(ఈరోజు|ఈ రోజు|ఇవాళ|today|ivala|eeroju)/i.test(phrase)) date = now;
+    const unsureDate = UNCLEAR_DATE.test(phrase);
+    const amounts = amountsIn(phrase).filter((n) => n > 0);
+    if (!amounts.length && !/[^\s]{3,}/.test(phrase.replace(/(మొన్న|నిన్న|ఈరోజు|ఇవాళ|yesterday|today|ninna|monna)/gi, ""))) return null;
+    return { phrase, entry_date: unsureDate ? "" : date,
+      amount_paise: amounts.length === 1 && !/న్నర/.test(phrase) ? Math.round(amounts[0] * 100) : 0,
+      direction: /(salary|జీతం|jeetham|received|వచ్చింది|వచ్చాయి|vachindi|vachayi)/i.test(phrase) ? "in" : "out",
+      category: categoryFor(phrase, history) };
+  }).filter(Boolean);
+}
+function voice() {
+  const text = el("textarea", { rows: 4, placeholder: "ఉదా: నిన్న పెట్రోల్ 500, lunch 250 and auto వంద రూపాయలు" });
+  const review = el("div", {});
+  const read = () => {
+    const rows = parseSpoken(text.value, today(), live());
+    if (!rows.length) return review.replaceChildren(card(null, "Nothing to add. Say or type what you spent, with the amount."));
+    const drafts = rows.map((r) => {
+      const d = { removed: false, phrase: r.phrase };
+      d.amount = el("input", { inputMode: "decimal", value: r.amount_paise ? r.amount_paise / 100 : "", placeholder: "Amount?" });
+      d.date = el("input", { type: "date", value: r.entry_date });
+      d.category = el("input", { value: r.category });
+      d.direction = el("select", {}, el("option", { value: "out" }, "Spending"), el("option", { value: "in" }, "Income"));
+      d.direction.value = r.direction;
+      const twin = r.amount_paise && live().find((e) => e.entry_date === r.entry_date && e.amount_paise === r.amount_paise && e.direction === r.direction);
+      d.node = el("div", { class: "card" }, el("div", { class: "muted" }, "“" + r.phrase + "”"),
+        (!r.amount_paise || !r.entry_date) && el("div", { class: "warn" }, `Not clear: ${[!r.amount_paise && "amount", !r.entry_date && "date"].filter(Boolean).join(" and ")}. Please fill in.`),
+        twin && el("div", { class: "warn" }, `Already recorded on that day: ${title(twin)} ${inr(twin.amount_paise)}. Remove this if it is the same.`),
+        field("Amount (₹)", d.amount), field("Date", d.date), field("Category", d.category), field("Type", d.direction),
+        el("button", { type: "button", onclick: () => { d.removed = true; d.node.remove(); } }, "Remove"));
+      return d;
+    });
+    review.replaceChildren(...drafts.map((d) => d.node), el("button", { class: "main", onclick: () => {
+      const keep = drafts.filter((d) => !d.removed);
+      if (!keep.length) return toast("Nothing left to save.");
+      if (keep.some((d) => !paise(d.amount.value) || !d.date.value)) return toast("Fill in every amount and date first.");
+      data.entries.push(...keep.map((d) => ({ id: uid(), entry_date: d.date.value, amount_paise: paise(d.amount.value), direction: d.direction.value, status: "paid",
+        category: d.category.value.trim() || "Other", name: d.phrase, note: null, account: "Daily", repeat_months: null, source: "manual" })));
+      save(); toast(`Saved ${keep.length}`); tab = "home"; render();
+    } }, "Save these entries"));
+  };
+  return el("div", {}, card("Say or type your spending",
+    el("p", { class: "muted" }, "Tap the mic on your iPhone keyboard and speak in Telugu or English. Say several expenses in one go. Nothing is saved until you check and press Save."),
+    text, el("div", { style: "margin-top:8px" }, el("button", { class: "main", onclick: read }, "Read entries"))), review);
+}
+
+// ── advice (works on the phone, from your own numbers) ──
+function tips() {
+  const t = today(), ahead = (n) => new Date(Date.parse(t + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10);
+  const up = live().filter((e) => e.status === "upcoming"), due = (n, d) => up.filter((e) => e.direction === d && e.entry_date <= ahead(n));
+  const paid = live().filter((e) => e.status === "paid" && e.entry_date <= t);
+  const months = [...new Set(paid.map((e) => e.entry_date.slice(0, 7)))].filter((m) => m < t.slice(0, 7)).sort().slice(-3);
+  const avg = (d) => Math.round(sum(paid.filter((e) => e.direction === d && months.includes(e.entry_date.slice(0, 7)))) / (months.length || 1));
+  const fixed = Math.round(up.filter((e) => e.direction === "out" && e.repeat_months).reduce((a, e) => a + e.amount_paise / e.repeat_months, 0));
+  const avgIn = avg("in"), avgOut = avg("out"), items = [];
+  for (const n of [7, 30]) { const o = due(n, "out"), i = due(n, "in"); if (o.length) items.push(`Next ${n} days: ${inr(sum(o))} to pay in ${o.length} payment(s)` + (i.length ? `, ${inr(sum(i))} expected in.` : ", no income expected in the list.")); }
+  const late = due(-1, "out"); if (late.length) items.push(`${late.length} payment(s) past their date: ${inr(sum(late))}. Mark them Paid if done.`);
+  if (months.length) {
+    items.push(`Last ${months.length} months: you spent about ${inr(avgOut)} and received about ${inr(avgIn)} a month.` + (avgOut > avgIn ? ` That is ${inr(avgOut - avgIn)} more going out than coming in. Record any missing income, or cut there first.` : ` About ${inr(avgIn - avgOut)} a month is left to save.`));
+    if (fixed && avgIn) items.push(`Repeating payments are about ${inr(fixed)} a month, ${Math.round((fixed / avgIn) * 100)}% of that income.`);
+    const cur = {}, before = {};
+    for (const e of paid.filter((e) => e.direction === "out")) { const m = e.entry_date.slice(0, 7); if (m === t.slice(0, 7)) cur[e.category] = (cur[e.category] || 0) + e.amount_paise; else if (months.includes(m)) before[e.category] = (before[e.category] || 0) + e.amount_paise / months.length; }
+    const high = Object.entries(cur).filter(([c, v]) => v > (before[c] || 0) * 1.2 && v - (before[c] || 0) > 50000).sort((a, b) => (b[1] - (before[b[0]] || 0)) - (a[1] - (before[a[0]] || 0))).slice(0, 3);
+    for (const [c, v] of high) items.push(`${c} is ${inr(v)} this month, above your usual ${inr(Math.round(before[c] || 0))}. Watch this one.`);
+  }
+  const lent = live().filter((e) => e.status === "lent"); if (lent.length) items.push(`Lent or borrowed and still open: ${lent.map((e) => `${title(e)} ${inr(e.amount_paise)}`).join(", ")}.`);
+  return card("What to do now", el("p", { class: "muted" }, "Worked out on your phone from your own records."), items.length ? el("ul", {}, items.map((x) => el("li", {}, x))) : "Nothing needs attention.");
 }
